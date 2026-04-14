@@ -1,5 +1,10 @@
 
+use std::cell::RefCell;
 use std::rc::Rc;
+use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::HashMap;
+
 
 pub enum OrderType {
     GoodTillCancel,
@@ -96,8 +101,8 @@ impl Order {
 
 }
 
-type OrderPointer = Rc<Order>;
-type OrderPointers = Vec<OrderPointer>;
+type OrderPointer = Rc<RefCell<Order>>;
+type OrderPointers = Vec<OrderId>;
 
 pub struct OrderModify {
     order_id: OrderId,
@@ -129,13 +134,13 @@ impl OrderModify {
         self.side
     }
     pub fn to_order_pointer(&self, order_type: OrderType) -> OrderPointer {
-        Rc::new(Order::new(
+        Rc::new(RefCell::new(Order::new(
             self.order_id,
             order_type,
             self.side,
             self.price,
             self.quantity,
-        ))
+        )))
     }
 }
 
@@ -170,7 +175,42 @@ impl Trade {
 
 type Trades = Vec<Trade>;
 
+struct OrderBook {
+    orders: HashMap<OrderId, Rc<RefCell<Order>>>,
+    trades: Trades,
+    bids: BTreeMap<Reverse<Price>, Vec<OrderId>>,
+    asks: BTreeMap<Price, Vec<OrderId>>,
+}
 
+impl OrderBook {
+    fn new() -> Self {
+        Self {
+            orders: HashMap::new(),
+            trades: Vec::new(),
+            bids: BTreeMap::new(),
+            asks: BTreeMap::new(),
+        }
+    }     
+
+    fn canMatch(&self, incoming_order: &Order) -> bool {
+        match incoming_order.get_side() {
+            Side::Buy => {
+                if let Some((&best_ask_price, _)) = self.asks.iter().next() {
+                    return incoming_order.get_price() >= best_ask_price;
+                }
+            }
+            Side::Sell => {
+                if let Some((&Reverse(best_bid_price), _)) = self.bids.iter().next() {
+                    return incoming_order.get_price() <= best_bid_price;
+                }
+            }
+        }
+        false
+    }
+
+
+    
+}
 
 
 
